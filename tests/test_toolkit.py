@@ -32,6 +32,36 @@ class ToolkitTest(unittest.TestCase):
             second, _ = run(ROOT / "examples/mock_rtk.csv", folder)
             self.assertNotEqual(result, second)
 
+    def test_repeatability_cannot_detect_constant_bias(self):
+        with tempfile.TemporaryDirectory() as root:
+            ref = ROOT / "examples/control_reference.csv"
+            _, result_a = run(ROOT / "examples/control_unbiased.csv", root, reference_path=ref)
+            output, result_b = run(ROOT / "examples/control_shifted.csv", root, reference_path=ref)
+            a, b = result_a["repeatability"], result_b["repeatability"]
+            self.assertEqual(b["repeated_point_ids"], 4)
+            self.assertAlmostEqual(a["pooled_rms_scatter_m"], b["pooled_rms_scatter_m"], places=7)
+            self.assertAlmostEqual(b["pooled_rms_scatter_m"], 0.007905694, places=6)
+            self.assertAlmostEqual(a["reference_agreement"]["horizontal_rmse_m"], 0.0, places=7)
+            self.assertAlmostEqual(b["reference_agreement"]["horizontal_rmse_m"], 0.14422205, places=6)
+            self.assertAlmostEqual(b["reference_agreement"]["mean_easting_bias_m"], .12, places=6)
+            self.assertEqual(b["groups_over_scatter_threshold"], 0)
+            with (output / "reference_residuals.csv").open(encoding="utf-8-sig") as handle:
+                self.assertEqual(len(list(csv.DictReader(handle))), 4)
+
+    def test_repeatability_no_reference_and_single_observation(self):
+        with tempfile.TemporaryDirectory() as root:
+            points = Path(root) / "one.csv"
+            points.write_text("id,easting,northing\nP01,1,2\n")
+            result, summary = run(points, root)
+            self.assertIsNone(summary["repeatability"]["pooled_rms_scatter_m"])
+            self.assertIsNone(summary["repeatability"]["reference_agreement"])
+            with (result / "repeatability.csv").open(encoding="utf-8-sig") as handle:
+                self.assertEqual(list(csv.DictReader(handle))[0]["rms_scatter_m"], "")
+            ambiguous = Path(root) / "refs.csv"
+            ambiguous.write_text("id,easting,northing\nP01,1,2\nP01,2,3\n")
+            with self.assertRaisesRegex(ValueError, "duplicate ID"):
+                run(points, root, reference_path=ambiguous)
+
     def test_bad_header_and_tolerance(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "bad.csv"

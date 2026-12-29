@@ -11,6 +11,7 @@ import tempfile
 
 import ezdxf
 from ezdxf.enums import TextEntityAlignment
+from repeatability import analyse, read_reference, group_observations
 
 
 @dataclass
@@ -90,11 +91,15 @@ def flag_duplicates(points, tolerance):
         cells[cell].append(p)
 
 
-def run(input_path, output_dir, tolerance=0.05, label_height=0.5):
+def run(input_path, output_dir, tolerance=0.05, label_height=0.5, *,
+        scatter_threshold=0.05, reference_path=None):
     if not math.isfinite(label_height) or label_height <= 0:
         raise ValueError("Text height must be positive.")
     points = read_points(input_path)
     flag_duplicates(points, tolerance)
+    # Validate options/reference before writing any artifacts.
+    group_observations(points, scatter_threshold)
+    references = read_reference(reference_path) if reference_path else None
     output_dir = Path(output_dir)
     if not output_dir.is_dir():
         raise ValueError("Output root must be an existing folder.")
@@ -140,6 +145,7 @@ def run(input_path, output_dir, tolerance=0.05, label_height=0.5):
         "duplicate_id_rows": sum("duplicate_id" in p.warnings for p in points),
         "near_duplicate_xy_rows": sum("near_duplicate_xy" in p.warnings for p in points),
         "tolerance_m": tolerance, "bounds": extents,
+        "repeatability": analyse(points, folder, scatter_threshold, references),
         "note": "Planar metres; warnings require human review, not automatic deletion. No CRS inferred."
     }
     (folder / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -152,9 +158,13 @@ def main():
     parser.add_argument("output", help="Existing output folder")
     parser.add_argument("--tolerance", type=float, default=0.05)
     parser.add_argument("--label-height", type=float, default=0.5)
+    parser.add_argument("--scatter-threshold", type=float, default=0.05,
+                        help="Review threshold for max horizontal displacement from group mean")
+    parser.add_argument("--reference", help="Independent reference CSV with matching point IDs")
     args = parser.parse_args()
     try:
-        folder, report = run(args.input, args.output, args.tolerance, args.label_height)
+        folder, report = run(args.input, args.output, args.tolerance, args.label_height,
+                             scatter_threshold=args.scatter_threshold, reference_path=args.reference)
     except (ValueError, OSError, csv.Error) as exc:
         parser.exit(2, f"Error: {exc}\n")
     print(json.dumps(report, indent=2))

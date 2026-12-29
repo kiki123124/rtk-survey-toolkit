@@ -1,0 +1,3 @@
+scenario,observations,repeated_ids,pooled_rms_scatter_m,reference_horizontal_rmse_m,mean_easting_bias_m,mean_northing_bias_m
+unbiased,16,4,0.00790569407679344,0.0,0.0,0.0
+shifted,16,4,0.00790569417987196,0.14422205105601343,0.11999999999534339,-0.0800000000745058
