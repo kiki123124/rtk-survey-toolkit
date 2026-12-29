@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+output/
+survey_20*/
+.DS_Store
